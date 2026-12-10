@@ -1,6 +1,10 @@
-.venv
+.venv/
+**/__pycache__/
+*.py[cod]
+recordings/
+*.pt
+result.png
+result1.png
 test.ttt
 test_poi.ttt
 test_poi_large.ttt
-__pycache__
-test.py

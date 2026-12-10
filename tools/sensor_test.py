@@ -2,10 +2,8 @@ from coppeliasim_zmqremoteapi_client import RemoteAPIClient
 from modules import quadcopter
 from modules import utils as utl
 from main import get_poi_positions
-from time import sleep
 import asyncio
 import cv2
-import numpy as np
 
 
 client = RemoteAPIClient()
@@ -21,8 +19,6 @@ async def save_image(quad):
         print(f"ОШИБКА: Изображение пустое, shape: {img.shape}")
     else:
         print(f"Успех! Получено изображение shape: {img.shape}, dtype: {img.dtype}")
-        img = cv2.flip(img, 0)
-        img = np.rot90(img, k=1)
         cv2.imwrite("result.png", img)
         print("Изображение сохранено в result.png")
 
@@ -38,8 +34,6 @@ async def save_image(quad):
         print(f"ОШИБКА: Изображение пустое, shape: {img.shape}")
     else:
         print(f"Успех! Получено изображение shape: {img.shape}, dtype: {img.dtype}")
-        img = cv2.flip(img, 0)
-        img = np.rot90(img, k=1)
         cv2.imwrite("result1.png", img)
         print("Изображение сохранено в result.png")
 

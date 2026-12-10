@@ -57,6 +57,7 @@ class Quadcopter:
         self.tolerance = 0.25
         self.safe_distance = save_distance
         self.ping_timestamp = monotonic()
+        self.message_observer = None
 
         self._obstacle_flag = False
 
@@ -88,13 +89,16 @@ class Quadcopter:
     async def create_message(self):
         """Формирование сообщения для пинга"""
 
-        return {
+        message = {
                 'sender': self.handle,
                 'state': self.state,
                 'position': await self.get_position(),
                 'claimed_tgt': self.claimed_tgt,
                 'timestamp': self.ping_timestamp
             }
+        if self.message_observer is not None:
+            self.message_observer(message)
+        return message
 
 
     async def start(self):
@@ -107,6 +111,10 @@ class Quadcopter:
         self.ins_pos = list(init_pos)
         self.ins_vel = [0.0, 0.0, 0.0]
         self.ins_quat = list(init_quat)
+        self.imu_integrated_pos = list(init_pos)
+        self.imu_integrated_vel = [0.0, 0.0, 0.0]
+        self.simulator_position = list(init_pos)
+        self.ins_sample_time = monotonic()
 
         self._tasks = [
             asyncio.create_task(self._ins_loop(),       name='ins'),
@@ -451,8 +459,6 @@ class Quadcopter:
 
 
     async def update_ins(self):
-        dt = self.step_time
-
         async with self._sim_lock:
             ax = await self.async_sim_call(self.sim.getFloatSignal, 'accelX')
             ay = await self.async_sim_call(self.sim.getFloatSignal, 'accelY')
@@ -462,12 +468,12 @@ class Quadcopter:
             gy = await self.async_sim_call(self.sim.getFloatSignal, 'gyroY')
             gz = await self.async_sim_call(self.sim.getFloatSignal, 'gyroZ')
 
-            true_pos = await self.async_sim_call(
-                self.sim.getObjectPosition, self.handle, self.sim.handle_world)
-
         # Если сигналы еще не инициализированы (None), пропускаем шаг
         if ax is None or gx is None:
             return
+        dt = monotonic() - self.ins_sample_time
+        if not math.isfinite(dt) or dt <= 0:
+            raise ValueError("INS sample interval must be finite and positive.")
 
         accel_raw = [ax, ay, az]
         gyro_raw = [gx, gy, gz]
@@ -496,11 +502,14 @@ class Quadcopter:
         accel_world = [accel_world[i] + self.gravity[i] for i in range(3)]
 
         for i in range(3):
+            self.imu_integrated_vel[i] += accel_world[i] * dt
+            self.imu_integrated_pos[i] += self.imu_integrated_vel[i] * dt
             self.ins_vel[i] += accel_world[i] * dt
             self.ins_pos[i] += self.ins_vel[i] * dt
 
         true_pos = await self.async_sim_call(
             self.sim.getObjectPosition, self.handle, self.sim.handle_world)
+        self.simulator_position = list(true_pos)
 
         alpha_pos = 0.3
         alpha_vel = 0.5
@@ -508,16 +517,29 @@ class Quadcopter:
             pos_err = true_pos[i] - self.ins_pos[i]
             self.ins_pos[i] += pos_err * alpha_pos
             self.ins_vel[i] += pos_err * alpha_vel
+        self.ins_sample_time = monotonic()
 
     def get_ins_position(self):
         """Возвращает текущую оценку позиции от ИНС."""
         return list(self.ins_pos)
 
+    def get_ins_state(self):
+        """Return cached inertial, simulator-corrected, and ground-truth state."""
+        return {
+            "sample_time_monotonic": self.ins_sample_time,
+            "imu_integrated_position_m": list(self.imu_integrated_pos),
+            "imu_integrated_velocity_m_s": list(self.imu_integrated_vel),
+            "sim_corrected_ins_position_m": list(self.ins_pos),
+            "sim_corrected_ins_velocity_m_s": list(self.ins_vel),
+            "simulator_ground_truth_position_m": list(self.simulator_position),
+            "orientation_xyzw": list(self.ins_quat),
+        }
+
 
     async def get_camera_image(self):
         """
-        Получает сырое изображение с камеры.
-        Возвращает: numpy array (H, W, 3) в формате RGB или (H, W) для grayscale.
+        Получает изображение с камеры, повёрнутое на 90 градусов по часовой стрелке.
+        Возвращает numpy array в формате RGB или grayscale.
         """
         try:
             result = await self.async_sim_call(
@@ -564,6 +586,9 @@ class Quadcopter:
                 img = img.reshape((height, width, 3))
             elif len(img) == expected_gray:
                 img = img.reshape((height, width))
+
+            if img.ndim in (2, 3):
+                img = np.ascontiguousarray(np.rot90(img, k=-1))
 
             return img
             
