@@ -1,4 +1,4 @@
-"""Replay a recorded camera stream through UAV_estimation's state estimator."""
+"""Replay a recorded camera stream through the bundled state estimator."""
 
 import argparse
 import json
@@ -10,12 +10,11 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-ESTIMATION_DIR = Path(__file__).resolve().parents[3] / "UAV_estimation"
-if not ESTIMATION_DIR.is_dir():
-    raise FileNotFoundError(f"UAV_estimation project not found: {ESTIMATION_DIR}")
-sys.path.insert(0, str(ESTIMATION_DIR))
+SIMULATION_DIR = Path(__file__).resolve().parents[2]
+if str(SIMULATION_DIR) not in sys.path:
+    sys.path.insert(0, str(SIMULATION_DIR))
 
-from geometry import validate_camera_pose
+from integrations.uav_estimation.estimator_core.geometry import validate_camera_pose
 
 
 def coppelia_frame_to_opencv(frame):
@@ -81,7 +80,10 @@ def replay(recording_dir, stream_name, calibration_path, frame_id, output_path, 
         raise ValueError(f"Unsupported recording image transform: {image_transform}")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    from state_estimator import CameraPose, NeighborStateEstimator
+    from integrations.uav_estimation.estimator_core.state_estimator import (
+        CameraPose,
+        NeighborStateEstimator,
+    )
 
     estimator = NeighborStateEstimator(
         calibration, marker_sizes, frame_id=frame_id, max_gap_s=max_gap_s

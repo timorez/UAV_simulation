@@ -9,15 +9,16 @@
 - `main.py` — точка запуска симуляции.
 - `modules/` — класс коптера, обнаружение объектов и запись данных.
 - `tools/` — генерация сцен, тест сенсоров и добавление ArUco-маяков.
-- `integrations/uav_estimation/` — адаптер replay, сравнение дальностей и
-  профили калибровки для проекта `UAV_estimation`.
+- `integrations/uav_estimation/` — адаптер replay, локальная копия runtime-кода
+  оценщика, сравнение дальностей и профили калибровки.
 - `tests/` — модульные тесты.
 - `scenes/`, `models/` — сцены и модели CoppeliaSim.
 - `recordings/` — локальные записи прогонов; не включаются в Git.
 
-Исходный код `UAV_estimation` остаётся отдельным проектом рядом с
-`uni_simulation`; в этой папке находятся только интеграционные скрипты и
-калибровки.
+Replay и сравнение результатов работают из этой папки самостоятельно.
+Необходимые модули оценщика находятся в
+`integrations/uav_estimation/estimator_core/`; отдельный проект
+`UAV_estimation` для запуска replay не требуется.
 
 ## Подготовка и запуск
 
@@ -77,16 +78,16 @@ py -m venv .venv
 сцены с препятствиями предназначен `tools.scene_generator`; он работает с
 текущей сценой CoppeliaSim.
 
-## Replay через UAV_estimation
+## Replay ArUco-оценщика
 
-Replay запускается отдельным Python-окружением проекта `UAV_estimation`.
-Например, для четырёх потоков:
+Replay запускается из окружения `uni_simulation`. Например, для четырёх
+потоков:
 
 ```powershell
 $recording = 'recordings\aruco_cube_test'
 $calibration = '.\integrations\uav_estimation\camera-coppelia-256-024-4drones.json'
 foreach ($drone in 'quad0', 'quad1', 'quad2', 'quad3') {
-  & '..\UAV_estimation\.venv\Scripts\python.exe' `
+  & '.\.venv\Scripts\python.exe' `
     '.\integrations\uav_estimation\replay_estimation.py' `
     --recording-dir $recording --drone $drone --calibration $calibration
 }

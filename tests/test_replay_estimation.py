@@ -55,7 +55,10 @@ class ReplayCalibrationTests(unittest.TestCase):
             calibration_path.write_text(json.dumps(calibration), encoding="utf-8")
             output_path = recording_dir / "drones" / "quad0" / "states.jsonl"
 
-            with patch("state_estimator.NeighborStateEstimator") as estimator_class:
+            with patch(
+                "integrations.uav_estimation.estimator_core.state_estimator."
+                "NeighborStateEstimator"
+            ) as estimator_class:
                 estimator_class.return_value.update.return_value = ()
                 replay(
                     recording_dir,
